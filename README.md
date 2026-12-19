@@ -22,7 +22,8 @@ Yes, if your AC uses a Midea app (NetHome Plus, SmartHome/MSmartHome) and you se
 - The AC paired in Midea's **SmartHome** (MSmartHome) app, using an account with an **email and
   password** (not Google or Apple sign-in)
 - The AC's IP address, from your router's device list
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), on a computer on the same network as the AC
+- A computer on the same network as the AC, with [uv](https://docs.astral.sh/uv/getting-started/installation/)
+  or Python
 
 ## Get your token
 
@@ -34,6 +35,19 @@ uvx --from msmart-ng==2026.11.1 python -I scripts/get_token_smarthome.py YOUR_AC
 
 Enter your SmartHome email and password when asked. The script checks the token against your AC,
 then saves it to `secrets/<device id>.secret.json`.
+
+<details>
+<summary>Without uv (plain Python)</summary>
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install msmart-ng==2026.11.1
+.venv/bin/python scripts/get_token_smarthome.py YOUR_AC_IP --save
+```
+
+On Windows, use `.venv\Scripts\pip` and `.venv\Scripts\python` instead.
+
+</details>
 
 > **Keep the token and key private.** Don't post them in an issue. Without `--save`, the script
 > shows them on screen. Back the file up too, because you may not be able to get them again if this
