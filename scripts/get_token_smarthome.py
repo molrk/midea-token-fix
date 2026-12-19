@@ -28,18 +28,27 @@ import sys
 from pathlib import Path
 
 try:
-    from msmart.cloud import ApiError, CloudError, SmartHomeCloud
+    from msmart.cloud import CloudError, SmartHomeCloud
     from msmart.discover import Discover
     from msmart.lan import AuthenticationError, Security
 except ImportError:
     sys.exit("msmart-ng not found. Run this with the Python from msmart-ng's venv.")
 
 HINTS = {
-    "3102": "Wrong email or password, or the email isn't registered in the SmartHome app.",
+    "3101": "Wrong password. Check it by signing in to the SmartHome app.",
+    "3102": "This email isn't registered in the SmartHome app. A NetHome Plus account doesn't count.",
     "3201": "This account doesn't own the device. Use the account the AC is paired to, or pass --appliance-code.",
     "3004": "Cloud rejected the request. Try --appliance-code with the ID shown in the SmartHome app.",
     "9999": "Cloud system error. Retry later.",
 }
+
+
+def report(what: str, e: CloudError) -> None:
+    """Print a cloud error, with advice if we have any."""
+    print(f"{what} failed: {e}", file=sys.stderr)
+    hint = HINTS.get(str(getattr(e, "code", None)))
+    if hint:
+        print(f"  -> {hint}", file=sys.stderr)
 
 
 async def use_account_server(cloud: SmartHomeCloud, account: str) -> None:
@@ -65,10 +74,10 @@ async def main() -> int:
     p.add_argument("--appliance-code", type=int,
                    help="Appliance ID from the cloud account, if it differs from the LAN ID")
     p.add_argument("--save", action="store_true",
-                   help="Write the result to secrets/<id>.secret.json (chmod 600)")
+                   help="Write the result to secrets/<id>.secret.json instead of showing it")
     args = p.parse_args()
 
-    dev = await Discover.discover_single(args.host, auto_connect=False)
+    dev = await Discover.discover_single(args.host, auto_connect=False, timeout=2)
     if dev is None:
         print(f"No Midea device answered at {args.host}.", file=sys.stderr)
         return 1
@@ -79,6 +88,10 @@ async def main() -> int:
 
     account = os.getenv("MIDEA_ACCOUNT") or input("SmartHome account email: ")
     password = os.getenv("MIDEA_PASSWORD") or getpass.getpass("SmartHome password: ")
+    if not password.isascii():
+        print("msmart-ng can't handle accents or other non-English characters in the password. "
+              "Change it in the SmartHome app, then try again.", file=sys.stderr)
+        return 1
 
     cloud = SmartHomeCloud(account=account, password=password)
     try:
@@ -89,48 +102,37 @@ async def main() -> int:
     try:
         await cloud.login()
     except CloudError as e:
-        print(f"Login failed: {e}", file=sys.stderr)
-        hint = HINTS.get(str(getattr(e, "code", None)))
-        if hint:
-            print(f"  -> {hint}", file=sys.stderr)
+        report("Login", e)
         return 1
 
     code = args.appliance_code or dev.id
-    for i, endian in enumerate(("little", "big")):
+    for endian in ("little", "big"):
         udpid = Security.udpid(dev.id.to_bytes(6, endian)).hex()
         try:
             token, key = await cloud.get_token(udpid, code)
-        except ApiError as e:
-            print(f"getToken ({endian}) failed: {e}", file=sys.stderr)
-            hint = HINTS.get(str(e.code))
-            if hint:
-                print(f"  -> {hint}", file=sys.stderr)
-            continue
         except CloudError as e:
-            print(f"getToken ({endian}) failed: {e}", file=sys.stderr)
+            report(f"getToken ({endian})", e)
             continue
 
         try:
             await dev.authenticate(token, key)
-        except AuthenticationError:
-            print(f"The {endian}-endian token was rejected by the device.", file=sys.stderr)
-            if i == 0:
-                # Modules briefly refuse new handshakes after a failed one.
-                await asyncio.sleep(10)
+        except AuthenticationError as e:
+            print(f"The {endian}-endian token didn't work: {e}", file=sys.stderr)
             continue
 
         result = {"id": dev.id, "ip": dev.ip, "port": dev.port, "token": token, "key": key}
-        print(json.dumps(result, indent=2))
         if args.save:
+            os.umask(0o077)  # only this user may read the saved file
             out = Path(__file__).resolve().parent.parent / "secrets" / f"{dev.id}.secret.json"
             out.parent.mkdir(exist_ok=True)
             out.write_text(json.dumps(result, indent=2))
-            out.chmod(0o600)
             print(f"Saved to {out}")
+        else:
+            print(json.dumps(result, indent=2))
         print("Back this up somewhere safe: it keeps working even if the cloud goes away.")
         return 0
 
-    print("No working token. If you just got rejected, power-cycle the AC and wait 1 minute "
+    print("No working token. Power-cycle the AC and wait 1 minute "
           "before retrying. Then try the other routes in README.md.", file=sys.stderr)
     return 1
 

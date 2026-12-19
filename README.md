@@ -35,8 +35,9 @@ uvx --from msmart-ng==2026.11.1 python -I scripts/get_token_smarthome.py YOUR_AC
 Enter your SmartHome email and password when asked. The script checks the token against your AC,
 then saves it to `secrets/<device id>.secret.json`.
 
-> **Keep the token and key private.** Don't post them or the script's output in an issue. Back the
-> file up too, because you may not be able to get them again if this cloud also shuts down.
+> **Keep the token and key private.** Don't post them in an issue. Without `--save`, the script
+> shows them on screen. Back the file up too, because you may not be able to get them again if this
+> cloud also shuts down.
 
 ## Add it to Home Assistant
 
@@ -52,11 +53,13 @@ Pairing the AC to Wi-Fi again may change the token. If it stops working, run the
 | Message | What to try |
 |---|---|
 | `No Midea device answered` | Check the IP, and that your computer is on the same network as the AC. |
-| `3102` | Check the email and password by signing in to the SmartHome app, not NetHome Plus. |
+| `3101` | Wrong password. Check it by signing in to the SmartHome app. |
+| `3102` | That email has no SmartHome account. A NetHome Plus account doesn't count. |
+| `non-English characters in the password` | Change it to one with only plain letters, numbers and symbols. |
 | `3201` | Use the account the AC is paired to. Sharing the AC to another account may not work. |
 | `3004` | Add `--appliance-code` with the appliance ID from your cloud account. |
 | `9999` | Midea's cloud has a problem. Try again later. |
-| `token was rejected` | Normal once, because the script tries two. If both fail, power-cycle the AC, wait a minute and retry. |
+| `token didn't work` | Normal once, because the script tries two. If both fail, power-cycle the AC, wait a minute and retry. |
 
 Still stuck? [midea-local](https://github.com/midea-lan/midea-local) is another tool that finds the
 right server:
